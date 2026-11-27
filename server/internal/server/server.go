@@ -37,6 +37,7 @@ import (
 	"ahomelab.io/control/internal/household"
 	"ahomelab.io/control/internal/journal"
 	"ahomelab.io/control/internal/model"
+	"ahomelab.io/control/internal/portal"
 	"ahomelab.io/control/internal/push"
 	"ahomelab.io/control/internal/voice"
 )
@@ -54,6 +55,9 @@ type Server struct {
 	Loc   *time.Location
 	// Debounce: how long to wait for a burst of HA changes to settle.
 	Debounce time.Duration
+	// Portal: the house's single sign-in, accepted beside the login link;
+	// nil when PORTAL_URL is not set (portal.go)
+	Portal *portal.Client
 	// MediaDir: directory of photos served under /media/ (rooms, devices). Empty disables the route.
 	MediaDir string
 	// Air fetches outdoor air quality (nil disables).
@@ -328,7 +332,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) authed(r *http.Request) bool {
 	c, err := r.Cookie(cookieName)
-	return err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(s.Token)) == 1
+	if err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(s.Token)) == 1 {
+		return true
+	}
+	return s.portalOK(r) // signed in at the portal, with this app (portal.go)
 }
 
 func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
@@ -545,6 +552,9 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	// manifest and icons are fetched by iOS without the cookie
 	public := p == "manifest.webmanifest" || strings.HasPrefix(p, "icons/") || p == "favicon.svg"
 	if !public && !s.authed(r) {
+		if s.portalPage(w, r) {
+			return
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = w.Write([]byte(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Control</title><body style="font:16px system-ui;background:#0d1017;color:#f3f0ea;display:grid;place-items:center;height:90vh;text-align:center"><p>Control<br><small style="color:#b0b4bf">Ouvre le lien de connexion affiché au démarrage du serveur (…/login?token=…).</small></p>`))

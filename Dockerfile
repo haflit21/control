@@ -36,6 +36,8 @@ COPY .cloud/secrets/secrets.enc.yam[l] /config/.cloud/secrets/
 COPY media /media
 ENV CONTROL_CONFIG=/config/control.yaml CONTROL_LISTEN=:8080 CONTROL_STATE_DIR=/data/state CONTROL_MEDIA=/media TZ=Europe/Paris \
     SOPS_AGE_KEY_FILE=/run/secrets/age.key SOPS_DISABLE_VERSION_CHECK=1
+# connexion unique de la maison (dépôt portal) : acceptée à côté du lien de connexion
+ENV PORTAL_URL=http://192.168.10.14:8080 PORTAL_APP=control
 EXPOSE 8080
 USER nonroot
 ENTRYPOINT ["/app/control"]

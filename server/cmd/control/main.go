@@ -41,6 +41,7 @@ import (
 	"ahomelab.io/control/internal/household"
 	"ahomelab.io/control/internal/ha"
 	"ahomelab.io/control/internal/journal"
+	"ahomelab.io/control/internal/portal"
 	"ahomelab.io/control/internal/push"
 	"ahomelab.io/control/internal/secrets"
 	"ahomelab.io/control/internal/server"
@@ -117,6 +118,11 @@ func serve(cfg *config.Config, cfgPath string) {
 		token = hex.EncodeToString(b)
 	}
 	srv := server.New(cfg, src, token, demoMode)
+	// the house's single sign-in, beside the login link (PORTAL_URL unset: link only)
+	srv.Portal = portal.New(os.Getenv("PORTAL_URL"), os.Getenv("PORTAL_APP"))
+	if srv.Portal.Enabled() {
+		log.Printf("control : connexion par le portail acceptée (%s, application %s)", srv.Portal.URL, srv.Portal.App)
+	}
 	if demoMode {
 		srv.Air = demo.Air{}
 	} else {
