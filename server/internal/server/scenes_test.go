@@ -148,3 +148,36 @@ func TestSceneConfig(t *testing.T) {
 	c.Sentinel.URL = "http://192.168.10.5"
 	bad(c)
 }
+
+// With the portal, the Jellyfin scene is offered only to an account that has
+// Jellyfin; the app's own login link has everything.
+func TestSceneNeedsJellyfin(t *testing.T) {
+	f := &fakeTranscoder{st: sentinel.State{Mode: "nas"}}
+	s := sceneServer(t, f)
+	s.Portal = fakePortal(t)
+	call := func(method, path, body, portalCookie, own string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		r.Header.Set("X-Control", "1")
+		if portalCookie != "" {
+			r.AddCookie(&http.Cookie{Name: "__Secure-portal", Value: portalCookie})
+		}
+		if own != "" {
+			r.AddCookie(&http.Cookie{Name: cookieName, Value: own})
+		}
+		w := httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, r)
+		return w
+	}
+	if w := call("GET", "/api/rooms/salon/scenes", "", "nojelly", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"scenes":[]`) {
+		t.Fatalf("compte sans Jellyfin, lecture : %d %s", w.Code, w.Body.String())
+	}
+	if w := call("POST", "/api/rooms/salon/scenes/jellyfin", `{"on":true}`, "nojelly", ""); w.Code != 404 || len(f.sets) != 0 {
+		t.Fatalf("compte sans Jellyfin, clic : %d", w.Code)
+	}
+	if w := call("GET", "/api/rooms/salon/scenes", "", "ok", ""); !strings.Contains(w.Body.String(), `"id":"jellyfin"`) {
+		t.Fatalf("compte avec Jellyfin : %s", w.Body.String())
+	}
+	if w := call("POST", "/api/rooms/salon/scenes/jellyfin", `{"on":true}`, "", "t"); w.Code != 202 {
+		t.Fatalf("lien de connexion : %d %s", w.Code, w.Body.String())
+	}
+}

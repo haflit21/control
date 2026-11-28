@@ -73,6 +73,15 @@ func (s *Server) sceneState(ctx context.Context, room config.Room, sc config.Sce
 	return out
 }
 
+// sceneAllowed: a scene of kind jellyfin wakes the PC for Jellyfin: only for
+// an account that has Jellyfin in the portal (review of 2026-11-28).
+func (s *Server) sceneAllowed(r *http.Request, sc config.Scene) bool {
+	if s.Demo || !s.Portal.Enabled() {
+		return true
+	}
+	return sc.Kind != "jellyfin" || s.mayUse(r, "jellyfin")
+}
+
 func (s *Server) roomOf(id string) (config.Room, bool) {
 	for _, r := range s.Cfg.Rooms {
 		if r.ID == id {
@@ -90,7 +99,9 @@ func (s *Server) roomScenes(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []Scene{}
 	for _, sc := range room.Scenes {
-		out = append(out, s.sceneState(r.Context(), room, sc))
+		if s.sceneAllowed(r, sc) {
+			out = append(out, s.sceneState(r.Context(), room, sc))
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"scenes": out})
 }
@@ -108,7 +119,7 @@ func (s *Server) roomScene(w http.ResponseWriter, r *http.Request) {
 			sc, found = c, true
 		}
 	}
-	if !found {
+	if !found || !s.sceneAllowed(r, sc) {
 		fail(w, http.StatusNotFound, "Scène inconnue", "")
 		return
 	}

@@ -120,9 +120,12 @@ func serve(cfg *config.Config, cfgPath string) {
 	}
 	srv := server.New(cfg, src, token, demoMode)
 	// the house's single sign-in, beside the login link (PORTAL_URL unset: link only)
-	srv.Portal = portal.New(os.Getenv("PORTAL_URL"), os.Getenv("PORTAL_APP"))
+	srv.Portal = portal.New(os.Getenv("PORTAL_URL"), os.Getenv("PORTAL_APP"), os.Getenv("PORTAL_TOKEN"))
 	if srv.Portal.Enabled() {
 		log.Printf("control : connexion par le portail acceptée (%s, application %s)", srv.Portal.URL, srv.Portal.App)
+		if srv.Portal.Token == "" {
+			log.Printf("control : ATTENTION PORTAL_TOKEN absent des secrets (le portail l'exigera une fois le sien installé)")
+		}
 	}
 	if demoMode {
 		srv.Air = demo.Air{}

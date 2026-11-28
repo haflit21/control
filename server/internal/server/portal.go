@@ -5,6 +5,7 @@ package server
 // link keeps working beside it.
 
 import (
+	"crypto/subtle"
 	"html"
 	"log"
 	"net/http"
@@ -13,6 +14,16 @@ import (
 // portalOK: the request carries a portal session allowed to use this app.
 func (s *Server) portalOK(r *http.Request) bool {
 	return s.Portal.Check(r).OK
+}
+
+// mayUse: the request's account also has app in the portal. The app's own
+// login link (the house's owner) has everything.
+func (s *Server) mayUse(r *http.Request, app string) bool {
+	if c, err := r.Cookie(cookieName); err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(s.Token)) == 1 {
+		return true
+	}
+	res := s.Portal.Check(r)
+	return res.OK && res.Has(app)
 }
 
 // portalPage answers a page asked without a session when a portal is

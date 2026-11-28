@@ -25,7 +25,9 @@ func fakePortal(t *testing.T) *portal.Client {
 		}
 		switch v {
 		case "ok":
-			_ = json.NewEncoder(w).Encode(map[string]any{"user": "abdelhak", "name": "Abdelhak", "admin": true})
+			_ = json.NewEncoder(w).Encode(map[string]any{"user": "abdelhak", "name": "Abdelhak", "admin": true, "apps": []string{"control", "jellyfin"}})
+		case "nojelly":
+			_ = json.NewEncoder(w).Encode(map[string]any{"user": "sara", "name": "Sara", "apps": []string{"control"}})
 		case "other":
 			w.WriteHeader(403)
 			_ = json.NewEncoder(w).Encode(map[string]any{"user": "sara", "home": "https://home.ahomelab.io"})
