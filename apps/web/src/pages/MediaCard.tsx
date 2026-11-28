@@ -50,7 +50,7 @@ export function useSend(d: Device, act: Act): Send {
   return (a) => act.device(d, a, { quiet: true }).catch(() => {});
 }
 
-/** The speaker's player: artwork or the radio's logo, progress, previous / play / next, volume, off. */
+/** The speaker's player: artwork or the radio's logo, progress, shuffle / previous / play / next / repeat, discover, volume, off. */
 export function SpeakerPlayer({ d, media, send, pending }: { d: Device; media?: Media; send: Send; pending: boolean }) {
   const playing = d.state.playing === 'playing';
   const off = d.state.playing === 'off';
@@ -66,7 +66,10 @@ export function SpeakerPlayer({ d, media, send, pending }: { d: Device; media?: 
       canPrev={caps.has('previous')} canNext={caps.has('next')} canSeek={caps.has('seek')} volume={d.available && !off ? d.state.volume : undefined}
       onToggle={() => send({ action: playing ? 'pause' : 'play' })} onPrev={() => send({ action: 'previous' })} onNext={() => send({ action: 'next' })}
       onSeek={(position) => send({ action: 'seek', params: { position } })}
-      onVolume={(pct) => send({ action: 'set_volume', params: { pct } })} />
+      onVolume={(pct) => send({ action: 'set_volume', params: { pct } })}
+      shuffle={!off && caps.has('shuffle') ? !!d.state.shuffle : undefined} onShuffle={(on) => send({ action: 'shuffle', params: { on } })}
+      repeat={!off && caps.has('repeat') ? d.state.repeat ?? 'off' : undefined} onRepeat={(mode) => send({ action: 'repeat', params: { mode } })}
+      discover={!off && caps.has('discover') ? !!d.state.discover : undefined} onDiscover={(on) => send({ action: 'discover', params: { on } })} />
   );
 }
 

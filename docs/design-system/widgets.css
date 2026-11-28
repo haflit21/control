@@ -779,6 +779,17 @@ button.pwr::before, .stepper button::before { content: ""; position: absolute; i
 .mp-btn.-play { width: 60px; height: 60px; background: var(--surface-2); border: 1px solid var(--border-strong); }
 .mp-btn.-play.is-on { background: var(--accent); border-color: transparent; color: var(--accent-fg); box-shadow: var(--accent-glow); }
 .mp-btn.-play .ico { width: 24px; height: 24px; }
+.mp-btn.-mode { position: relative; width: 40px; height: 40px; color: var(--fg-muted); }
+.mp-btn.-mode .ico { width: 20px; height: 20px; }
+.mp-btn.-mode.is-on { color: var(--accent); }
+.mp-btn.-mode.is-on::after { content: ""; position: absolute; bottom: 3px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+.mp-modes { display: flex; justify-content: center; }
+.mp-discover { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--border); background: none; color: var(--fg-muted); font: inherit; font-size: var(--fs-s); cursor: pointer; }
+.mp-discover .ico { width: 16px; height: 16px; }
+.mp-discover.is-on { background: var(--accent-subtle); border-color: transparent; color: var(--accent); }
+.mp-discover:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .mp-discover:not(.is-on):hover { background: var(--surface-2); } }
+@media (max-width: 420px) { .mp-ctrl { gap: var(--sp-3); } }
 .mp-vol { display: grid; grid-template-columns: 20px minmax(0, 1fr) 20px; align-items: center; gap: var(--sp-2); color: var(--fg-muted); }
 .mp-vol .ico { width: 18px; height: 18px; }
 .mp-vol .slider-head { display: none; }

@@ -26,7 +26,7 @@ func TestActiveMedia(t *testing.T) {
 		t.Fatalf("actif : %s", a)
 	}
 	d := model.Device{ID: "salon.enceinte", Capabilities: []string{"play", "pause", "set_volume"}, State: model.State{Playing: "playing"}}
-	mediaExtras(&d, cfg, dc, st)
+	mediaExtras(&d, cfg, dc, st, map[string]bool{"salon.enceinte": true})
 	s := d.State
 	if s.Playing != "paused" || s.Title != "Golden" || s.URI != "spotify--uQXEcFjY://track/1CPZ" || *s.Duration != 194 || *s.Elapsed != 12.3 || s.App != "Music Assistant" {
 		t.Fatalf("état : %+v", s)
@@ -34,14 +34,17 @@ func TestActiveMedia(t *testing.T) {
 	if len(s.Cover) < 30 || s.Cover[:30] != "/api/media/salon.enceinte/cove" {
 		t.Fatalf("pochette : %q", s.Cover)
 	}
-	if len(d.Capabilities) != 6 { // play, pause, set_volume + previous, next, seek
+	if len(d.Capabilities) != 9 { // play, pause, set_volume + previous, next, seek, shuffle, repeat, discover
 		t.Fatalf("commandes : %v", d.Capabilities)
+	}
+	if s.Shuffle == nil || *s.Shuffle || s.Repeat != "off" || !s.Discover {
+		t.Fatalf("aléatoire %v, boucle %q, découverte %v", s.Shuffle, s.Repeat, s.Discover)
 	}
 	// a radio started by Control on the speaker: no queue, no position
 	st["media_player.salon"] = ha.Entity{State: "playing", Attributes: map[string]any{"app_name": "Default Media Receiver", "media_title": "France Inter", "media_content_id": "https://icecast.radiofrance.fr/franceinter-midfi.mp3?id=x", "supported_features": 7796287.0}}
 	st["media_player.salon_salon"] = ha.Entity{State: "idle", Attributes: map[string]any{}}
 	d = model.Device{ID: "salon.enceinte", State: model.State{Playing: "playing", Title: "France Inter"}}
-	mediaExtras(&d, cfg, dc, st)
+	mediaExtras(&d, cfg, dc, st, nil)
 	if d.State.Radio != "inter" || d.State.App != "Radio" || d.State.Duration != nil || len(d.Capabilities) != 0 {
 		t.Fatalf("radio : %+v %v", d.State, d.Capabilities)
 	}

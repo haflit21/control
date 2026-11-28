@@ -511,6 +511,10 @@ func (s *Source) CallService(ctx context.Context, domain, service string, data m
 				e.Attributes["media_position_updated_at"] = now.UTC().Format(time.RFC3339Nano)
 			}
 			e.State = "paused"
+		case "media_player.shuffle_set":
+			e.Attributes["shuffle"] = data["shuffle"] == true
+		case "media_player.repeat_set":
+			e.Attributes["repeat"] = data["repeat"]
 		case "media_player.volume_set":
 			if v, ok := num(data["volume_level"]); ok {
 				e.Attributes["volume_level"] = v
@@ -847,6 +851,11 @@ func (Music) AlbumTracks(ctx context.Context, a model.Album) ([]model.Track, err
 	return nil, fmt.Errorf("mode démo : album inconnu %s", a.URI)
 }
 
+// Discover: in the demo, the track restarts (no recommendations to add).
+func (m Music) Discover(ctx context.Context, dev config.Device, uri string) error {
+	return m.Play(ctx, config.Room{}, dev, uri, "track", nil)
+}
+
 func (m Music) Play(ctx context.Context, room config.Room, dev config.Device, uri, kind string, then []string) error {
 	i := -1
 	for j, t := range catalogue {
@@ -875,8 +884,8 @@ func (m Music) Play(ctx context.Context, room config.Room, dev config.Device, ur
 	return m.Src.playTrack(dev, i)
 }
 
-// massFeatures: pause, seek, volume, previous, next, play_media, play, stop…
-const massFeatures = 1 | 2 | 4 | 16 | 32 | 512 | 4096 | 16384
+// massFeatures: pause, seek, volume, previous, next, play_media, play, stop, shuffle, repeat…
+const massFeatures = 1 | 2 | 4 | 16 | 32 | 512 | 4096 | 16384 | 32768 | 262144
 
 // playTrack puts catalogue[i] on the speaker's Music Assistant player, like
 // MA streaming to a Cast speaker (whose app becomes "Music Assistant").
@@ -889,7 +898,11 @@ func (s *Source) playTrack(dev config.Device, i int) error {
 	}
 	t := catalogue[(i+len(catalogue))%len(catalogue)]
 	mp.State = "playing"
-	mp.Attributes = map[string]any{"mass_player_type": "player", "supported_features": float64(massFeatures), "volume_level": 0.35,
+	shuffle, repeat := mp.Attributes["shuffle"] == true, mp.Attributes["repeat"]
+	if repeat == nil {
+		repeat = "off"
+	}
+	mp.Attributes = map[string]any{"mass_player_type": "player", "supported_features": float64(massFeatures), "volume_level": 0.35, "shuffle": shuffle, "repeat": repeat,
 		"media_title": t.Title, "media_artist": t.Artists, "media_album_name": t.Album, "media_content_id": t.URI, "media_content_type": "music",
 		"media_duration": float64(t.Duration / 1000), "media_position": 0.0, "media_position_updated_at": now.UTC().Format(time.RFC3339Nano)}
 	mp.LastChanged, mp.LastUpdated = now, now

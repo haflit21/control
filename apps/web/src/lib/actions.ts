@@ -59,6 +59,9 @@ export function predict(d: Device, a: DeviceAction): Partial<State> {
     case 'next': case 'previous': return d.state.duration != null ? { elapsed: 0, elapsedAt: new Date().toISOString() } : {};
     case 'seek': return { elapsed: a.params.position, elapsedAt: new Date().toISOString() };
     case 'set_volume': return { volume: a.params.pct };
+    case 'shuffle': return { shuffle: a.params.on };
+    case 'repeat': return { repeat: a.params.mode };
+    case 'discover': return { discover: a.params.on };
     case 'play_radio': return { playing: 'playing', radio: a.params.id };
     case 'play_music': return a.params.kind === 'album'
       ? { playing: 'playing', radio: undefined, album: a.params.title ?? d.state.album, artist: a.params.artists ?? d.state.artist, elapsed: 0, elapsedAt: new Date().toISOString() }

@@ -119,6 +119,10 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 		s.playMusic(w, r, id, rc, dc, body.Action, body.Params)
 		return
 	}
+	if dc.Kind == model.KindMedia && body.Action == "discover" {
+		s.discoverMode(w, r, id, rc, dc, body.Params)
+		return
+	}
 	calls, msg, err := s.planDevice(dc, body)
 	if err != nil {
 		s.record(r, journal.Entry{Scope: "device", Target: id, Action: body.Action, Params: journal.Compact(body.Params), Text: err.Error()})
@@ -318,6 +322,7 @@ func (s *Server) planDevice(dc config.Device, body actionBody) ([]call, string, 
 				return []call{{"media_player", "turn_on", target(e, nil)}}, dc.Name + " · allumée", nil
 			}
 			// Music Assistant first (it stops streaming), then the speaker itself
+			s.discover.Delete(dc.ID)
 			calls := []call{}
 			if m := ent["music"]; m != "" {
 				if st, ok := snap[m]; ok && st.State != "off" && st.State != "unavailable" && st.State != "idle" {
@@ -325,6 +330,22 @@ func (s *Server) planDevice(dc config.Device, body actionBody) ([]call, string, 
 				}
 			}
 			return append(calls, offCall(e, snap[e])), dc.Name + " · éteinte", nil
+		case "shuffle":
+			var q struct{ On bool }
+			if err := p(&q); err != nil {
+				return nil, "", err
+			}
+			return []call{{"media_player", "shuffle_set", target(act, map[string]any{"shuffle": q.On})}}, dc.Name + " · " + map[bool]string{true: "lecture aléatoire", false: "lecture dans l'ordre"}[q.On], nil
+		case "repeat":
+			var q struct{ Mode string }
+			if err := p(&q); err != nil {
+				return nil, "", err
+			}
+			label, ok := map[string]string{"off": "sans boucle", "all": "en boucle", "one": "titre en boucle"}[q.Mode]
+			if !ok {
+				return nil, "", fmt.Errorf("boucle inconnue : %q (off, all, one)", q.Mode)
+			}
+			return []call{{"media_player", "repeat_set", target(act, map[string]any{"repeat": q.Mode})}}, dc.Name + " · " + label, nil
 		case "next":
 			return []call{{"media_player", "media_next_track", target(act, nil)}}, dc.Name + " · titre suivant", nil
 		case "previous":
@@ -354,6 +375,7 @@ func (s *Server) planDevice(dc config.Device, body actionBody) ([]call, string, 
 				return nil, "", fmt.Errorf("radio inconnue : %q", q.ID)
 			}
 			s.lastRadio.Store(e, rd.ID)
+			s.discover.Delete(dc.ID)
 			return []call{radioCall(e, rd)}, dc.Name + " · " + rd.Name, nil
 		}
 	case model.KindCamera:

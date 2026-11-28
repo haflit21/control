@@ -61,6 +61,9 @@ type State struct {
 	ElapsedAt    string   `json:"elapsedAt,omitempty"`    // media: RFC3339
 	Duration     *float64 `json:"duration,omitempty"`     // media: seconds (not for a live stream)
 	Cover        string   `json:"cover,omitempty"`        // media: artwork URL (https or /api/media/{id}/cover)
+	Shuffle      *bool    `json:"shuffle,omitempty"`      // media: shuffle on (when the player can)
+	Repeat       string   `json:"repeat,omitempty"`       // media: off|all|one (when the player can)
+	Discover     bool     `json:"discover,omitempty"`     // media: Music Assistant radio mode started from the app
 	Privacy      *bool    `json:"privacy,omitempty"`      // camera private mode
 	Smoke        *bool    `json:"smoke,omitempty"`        // smoke detector
 	CO           *bool    `json:"co,omitempty"`           // smoke detector

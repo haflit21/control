@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -55,6 +57,9 @@ func (m MassMusic) AlbumTracks(ctx context.Context, a model.Album) ([]model.Trac
 	return m.C.AlbumTracks(ctx, m.Player, a.URI, a)
 }
 func (MassMusic) Source() string { return "Music Assistant" }
+func (m MassMusic) Discover(ctx context.Context, dev config.Device, uri string) error {
+	return m.C.Discover(ctx, dev.Entities["music"], uri)
+}
 
 // SpotifyMusic plays through Spotify Connect: the speaker is found by name.
 type SpotifyMusic struct{ C *spotify.Client }
@@ -199,9 +204,91 @@ func (s *Server) playMusic(w http.ResponseWriter, r *http.Request, id string, rc
 		fail(w, musicStatus(err), "Lecture impossible", err.Error())
 		return
 	}
+	s.discover.Delete(id)
 	je.OK = true
 	s.record(r, je)
 	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "message": label})
+}
+
+// Discoverer: a music service with a radio mode (endless similar tracks).
+type Discoverer interface {
+	Discover(ctx context.Context, dev config.Device, uri string) error
+}
+
+// discoverMode: action discover {on}. On: the current track restarts the queue
+// in radio mode (Music Assistant adds similar tracks as it goes). Off: the
+// current track alone, back where it was.
+func (s *Server) discoverMode(w http.ResponseWriter, r *http.Request, id string, rc config.Room, dc config.Device, raw json.RawMessage) {
+	var q struct{ On bool }
+	je := journal.Entry{Scope: "device", Target: id, Action: "discover", Params: journal.Compact(raw)}
+	if len(raw) == 0 || json.Unmarshal(raw, &q) != nil {
+		fail(w, http.StatusBadRequest, "Paramètres manquants", "")
+		return
+	}
+	dm, ok := s.Music.(Discoverer)
+	if !ok {
+		fail(w, http.StatusNotFound, "Découverte indisponible", "elle passe par Music Assistant (media.music.provider)")
+		return
+	}
+	s.mu.RLock()
+	d := s.devices[id]
+	s.mu.RUnlock()
+	if d.State.URI == "" || !mass.ValidURI(d.State.URI) {
+		fail(w, http.StatusConflict, "Rien à prolonger", "lancer d'abord un titre")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	var err error
+	if q.On {
+		je.Text = dc.Name + " · découverte à partir de « " + d.State.Title + " »"
+		err = dm.Discover(ctx, dc, d.State.URI)
+	} else {
+		je.Text = dc.Name + " · fin de la découverte"
+		err = s.Music.Play(ctx, rc, dc, d.State.URI, "track", nil)
+		if err == nil && d.State.Elapsed != nil {
+			pos := *d.State.Elapsed
+			if t, e := time.Parse(time.RFC3339, d.State.ElapsedAt); e == nil && d.State.Playing == "playing" {
+				pos += time.Since(t).Seconds()
+			}
+			go s.seekLater(dc, pos+2)
+		}
+	}
+	if err != nil {
+		je.Error = err.Error()
+		s.record(r, je)
+		fail(w, musicStatus(err), "Découverte impossible", err.Error())
+		return
+	}
+	if q.On {
+		s.discover.Store(id, true)
+	} else {
+		s.discover.Delete(id)
+	}
+	s.rebuild(s.publish)
+	je.OK = true
+	s.record(r, je)
+	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "message": je.Text})
+}
+
+// seekLater puts the restarted track back at pos once Music Assistant plays it.
+func (s *Server) seekLater(dc config.Device, pos float64) {
+	start := time.Now()
+	for i := 0; i < 10; i++ {
+		time.Sleep(time.Second)
+		snap := s.Src.Snapshot()
+		act := build.ActiveMedia(dc, snap)
+		st := snap[act]
+		at, _ := time.Parse(time.RFC3339Nano, fmt.Sprint(st.Attributes["media_position_updated_at"]))
+		if st.State == "playing" && at.After(start) { // the new queue, not the old track still reported
+			if pos > 5 {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				_ = s.Src.CallService(ctx, "media_player", "media_seek", map[string]any{"entity_id": act, "seek_position": math.Round(pos)})
+				cancel()
+			}
+			return
+		}
+	}
 }
 
 // albumTracks: GET /api/media/album?uri=…&artists=… → {tracks}

@@ -51,6 +51,12 @@ export interface State {
   duration?: number;
   /** media: artwork URL */
   cover?: string;
+  /** media: shuffle on (absent: the player cannot) */
+  shuffle?: boolean;
+  /** media: off | all | one (absent: the player cannot) */
+  repeat?: 'off' | 'all' | 'one';
+  /** media: Music Assistant's radio mode (endless similar tracks), started from the app */
+  discover?: boolean;
   privacy?: boolean;
   smoke?: boolean;
   co?: boolean;
@@ -310,6 +316,9 @@ export type DeviceAction =
   | { action: 'set_position'; params: { pct: number } }
   | { action: 'play' | 'pause' | 'next' | 'previous'; params?: undefined }
   | { action: 'seek'; params: { position: number } }
+  | { action: 'shuffle'; params: { on: boolean } }
+  | { action: 'repeat'; params: { mode: 'off' | 'all' | 'one' } }
+  | { action: 'discover'; params: { on: boolean } }
   | { action: 'set_volume'; params: { pct: number } }
   | { action: 'play_radio'; params: { id: string } }
   | { action: 'play_music'; params: { uri: string; kind?: 'track' | 'album'; title?: string; artists?: string; then?: string[] } }

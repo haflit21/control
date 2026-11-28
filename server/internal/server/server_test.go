@@ -622,6 +622,23 @@ func TestMusic(t *testing.T) {
 	if w := req("POST", "/api/devices/salon.enceinte/actions", `{"action":"seek","params":{"position":-3}}`); w.Code != 400 {
 		t.Fatalf("seek négatif : %d", w.Code)
 	}
+	// shuffle, repeat on the Music Assistant player; discover kept by the server
+	for _, b := range []string{`{"action":"shuffle","params":{"on":true}}`, `{"action":"repeat","params":{"mode":"one"}}`, `{"action":"discover","params":{"on":true}}`} {
+		if w := req("POST", "/api/devices/salon.enceinte/actions", b); w.Code != 202 {
+			t.Fatalf("%s : %d %s", b, w.Code, w.Body)
+		}
+	}
+	if w := req("POST", "/api/devices/salon.enceinte/actions", `{"action":"repeat","params":{"mode":"tout"}}`); w.Code != 400 {
+		t.Fatalf("boucle inconnue : %d", w.Code)
+	}
+	time.Sleep(450 * time.Millisecond)
+	s.rebuild(nil)
+	if d := s.devices["salon.enceinte"]; d.State.Shuffle == nil || !*d.State.Shuffle || d.State.Repeat != "one" || !d.State.Discover || !hasCap(d, "discover") {
+		t.Fatalf("aléatoire, boucle, découverte : %+v %v", d.State, d.Capabilities)
+	}
+	if w := req("POST", "/api/devices/salon.enceinte/actions", `{"action":"seek","params":{"position":90}}`); w.Code != 202 {
+		t.Fatalf("seek : %d %s", w.Code, w.Body)
+	}
 	if w := req("POST", "/api/devices/salon.enceinte/actions", `{"action":"pause"}`); w.Code != 202 {
 		t.Fatalf("pause : %d", w.Code)
 	}
@@ -635,6 +652,9 @@ func TestMusic(t *testing.T) {
 	}
 	time.Sleep(450 * time.Millisecond)
 	s.rebuild(nil)
+	if s.devices["salon.enceinte"].State.Discover {
+		t.Fatal("découverte gardée après extinction")
+	}
 	if st := src.Snapshot(); st["media_player.salon"].State != "off" || st["media_player.salon_salon"].State != "idle" || s.devices["salon.enceinte"].State.Playing != "off" {
 		t.Fatalf("extinction : %s %s %+v", st["media_player.salon"].State, st["media_player.salon_salon"].State, s.devices["salon.enceinte"].State)
 	}

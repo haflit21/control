@@ -34,6 +34,9 @@ type Input struct {
 	// HeatPreset: the house heating mode last chosen in Control, and when
 	HeatPreset   string
 	HeatPresetAt time.Time
+	// Discover: media device ids whose queue was started in radio mode (Music
+	// Assistant's endless similar tracks) from the app.
+	Discover map[string]bool
 }
 
 // Build computes the whole house.
@@ -64,7 +67,7 @@ func Build(in Input) model.Home {
 				expectHeating(&d, cfg, rc.ID, dc, st, in)
 			}
 			if d.Kind == model.KindMedia {
-				mediaExtras(&d, cfg, dc, st)
+				mediaExtras(&d, cfg, dc, st, in.Discover)
 			}
 			if !d.Available {
 				since := in.Now
@@ -838,7 +841,7 @@ func ActiveMedia(dc config.Device, st map[string]ha.Entity) string {
 
 // mediaExtras: what a speaker plays (track, album, position, artwork, the
 // radio it is on) and the controls it offers (previous, next, seek).
-func mediaExtras(d *model.Device, cfg *config.Config, dc config.Device, st map[string]ha.Entity) {
+func mediaExtras(d *model.Device, cfg *config.Config, dc config.Device, st map[string]ha.Entity, discover map[string]bool) {
 	id := ActiveMedia(dc, st)
 	e, ok := st[id]
 	if !ok || e.Attributes == nil {
@@ -908,5 +911,24 @@ func mediaExtras(d *model.Device, cfg *config.Config, dc config.Device, st map[s
 		if feat&2 != 0 && d.State.Duration != nil {
 			d.Capabilities = append(d.Capabilities, "seek")
 		}
+		if feat&32768 != 0 {
+			on := e.Attributes["shuffle"] == true
+			d.State.Shuffle = &on
+			d.Capabilities = append(d.Capabilities, "shuffle")
+		}
+		if feat&262144 != 0 {
+			switch r := str(e.Attributes["repeat"]); r {
+			case "all", "one":
+				d.State.Repeat = r
+			default:
+				d.State.Repeat = "off"
+			}
+			d.Capabilities = append(d.Capabilities, "repeat")
+		}
+	}
+	// radio mode: only through Music Assistant, on a track it plays
+	if id != dc.Entities["media_player"] && d.State.Title != "" && d.State.URI != "" {
+		d.Capabilities = append(d.Capabilities, "discover")
+		d.State.Discover = discover[d.ID]
 	}
 }

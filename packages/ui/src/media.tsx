@@ -157,10 +157,17 @@ function clock(sec: number): string {
  * title, artist; the progress bar to seek in a track, or « En direct » for a
  * radio; previous / play-pause / next; the volume.
  */
-export function MediaPlayer({ title, sub, app, cover, radio, playing, off, pending, elapsed, elapsedAt, duration, canPrev, canNext, canSeek, volume, onToggle, onPrev, onNext, onSeek, onVolume, onPowerOff }: {
+export type Repeat = 'off' | 'all' | 'one';
+const REPEAT_NEXT: Record<Repeat, Repeat> = { off: 'all', all: 'one', one: 'off' };
+const REPEAT_LABEL: Record<Repeat, string> = { off: 'Lire en boucle', all: 'En boucle : tout (passer au titre seul)', one: 'En boucle : ce titre (arrêter la boucle)' };
+
+export function MediaPlayer({ title, sub, app, cover, radio, playing, off, pending, elapsed, elapsedAt, duration, canPrev, canNext, canSeek, volume, shuffle, repeat, discover, onToggle, onPrev, onNext, onSeek, onVolume, onPowerOff, onShuffle, onRepeat, onDiscover }: {
   title: string; sub?: string; app?: string; cover?: string; radio?: Radio; playing: boolean; off?: boolean; pending?: boolean;
   elapsed?: number; elapsedAt?: string; duration?: number; canPrev?: boolean; canNext?: boolean; canSeek?: boolean; volume?: number;
+  /** shuffle / repeat: undefined when the player cannot; discover: Music Assistant's radio mode */
+  shuffle?: boolean; repeat?: Repeat; discover?: boolean;
   onToggle: () => void; onPrev?: () => void; onNext?: () => void; onSeek?: (sec: number) => void; onVolume?: (pct: number) => void; onPowerOff?: () => void;
+  onShuffle?: (on: boolean) => void; onRepeat?: (mode: Repeat) => void; onDiscover?: (on: boolean) => void;
 }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [cover]);
@@ -226,10 +233,20 @@ export function MediaPlayer({ title, sub, app, cover, radio, playing, off, pendi
         </div>
       ) : null}
       <div className="mp-ctrl">
+        {!live && shuffle != null && onShuffle && <button type="button" className={cx('mp-btn -mode', shuffle && 'is-on')} aria-pressed={shuffle} aria-label="Lecture aléatoire" title="Lecture aléatoire" onClick={() => onShuffle(!shuffle)}><Icon name="shuffle" /></button>}
         {!live && <button type="button" className="mp-btn" aria-label="Titre précédent" disabled={!canPrev || !onPrev} onClick={onPrev}><Icon name="skip-back" /></button>}
         <button type="button" className={cx('mp-btn -play', playing && 'is-on')} aria-pressed={playing} aria-label={playing ? 'Mettre en pause' : 'Lecture'} onClick={onToggle}><Icon name={playing ? 'pause' : 'play'} /></button>
         {!live && <button type="button" className="mp-btn" aria-label="Titre suivant" disabled={!canNext || !onNext} onClick={onNext}><Icon name="skip-forward" /></button>}
+        {!live && repeat != null && onRepeat && <button type="button" className={cx('mp-btn -mode', repeat !== 'off' && 'is-on')} aria-label={REPEAT_LABEL[repeat]} title={REPEAT_LABEL[repeat]} onClick={() => onRepeat(REPEAT_NEXT[repeat])}><Icon name={repeat === 'one' ? 'repeat-1' : 'repeat'} /></button>}
       </div>
+      {!live && discover != null && onDiscover && (
+        <div className="mp-modes">
+          <button type="button" className={cx('mp-discover', discover && 'is-on')} aria-pressed={discover} onClick={() => onDiscover(!discover)}
+            title={discover ? 'Arrêter la découverte : finir sur ce titre' : 'Découverte : enchaîner sur des titres proches, sans fin'}>
+            <Icon name="sparkles" />Découverte
+          </button>
+        </div>
+      )}
       {volume != null && onVolume && (
         <div className="mp-vol">
           <Icon name="volume-low" />

@@ -100,6 +100,18 @@ func (c *Client) Play(ctx context.Context, player, uri, kind string, then []stri
 	return c.HA.CallService(ctx, "music_assistant", "play_media", map[string]any{"entity_id": player, "media_id": id, "media_type": kind, "enqueue": "replace"})
 }
 
+// Discover plays uri then, endlessly, similar tracks (Music Assistant's radio
+// mode, from the provider's recommendations).
+func (c *Client) Discover(ctx context.Context, player, uri string) error {
+	if player == "" {
+		return errors.New("pas de lecteur Music Assistant pour cette enceinte (entities.music dans control.yaml)")
+	}
+	if !ValidURI(uri) {
+		return errors.New("titre invalide")
+	}
+	return c.HA.CallService(ctx, "music_assistant", "play_media", map[string]any{"entity_id": player, "media_id": uri, "media_type": "track", "enqueue": "replace", "radio_mode": true})
+}
+
 // AlbumTracks lists an album's tracks through the media browser of a Music
 // Assistant player (HA has no action for it).
 func (c *Client) AlbumTracks(ctx context.Context, player, uri string, a model.Album) ([]model.Track, error) {

@@ -82,6 +82,8 @@ type Server struct {
 	agendaKick chan struct{}
 	// lastRadio: media_player entity → id of the radio last started (resume when idle)
 	lastRadio sync.Map
+	// discover: media device id → true while its queue runs in radio mode (started from the app)
+	discover sync.Map
 	// heatPreset: the house heating mode last chosen (heatPreset)
 	heatPreset atomic.Value
 
@@ -202,6 +204,13 @@ func (s *Server) rebuild(emit func([]model.Event)) {
 	if p, ok := s.heatPreset.Load().(heatPreset); ok {
 		in.HeatPreset, in.HeatPresetAt = p.mode, p.at
 	}
+	s.discover.Range(func(k, _ any) bool {
+		if in.Discover == nil {
+			in.Discover = map[string]bool{}
+		}
+		in.Discover[k.(string)] = true
+		return true
+	})
 	home := build.Build(in)
 	home.People, home.Face = s.members(), s.Face != nil
 	s.mu.Lock()
