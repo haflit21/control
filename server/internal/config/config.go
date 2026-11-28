@@ -29,6 +29,22 @@ type Config struct {
 	// is added or removed from the app, state/people/people.json takes over.
 	People []Member `yaml:"people"`
 	Face   Face     `yaml:"face"`
+	// Sentinel: the homelab's control plane, asked by the room scenes of
+	// kind "jellyfin" (token in SENTINEL_TOKEN). Without url those scenes
+	// are shown as not configured.
+	Sentinel struct {
+		URL string `yaml:"url"` // https only: the token travels with each call
+	} `yaml:"sentinel"`
+}
+
+// Scene is a button of a room that starts something larger than one device.
+// Kind "jellyfin": Jellyfin's video conversions on the PC's graphics card
+// (Sentinel wakes the PC when it sleeps); off: back to the NAS.
+type Scene struct {
+	ID   string `yaml:"id"`
+	Name string `yaml:"name"`
+	Icon string `yaml:"icon,omitempty"` // default: rocket
+	Kind string `yaml:"kind"`
 }
 
 // Member is one person of the household. ID is also the person's id in the
@@ -167,6 +183,7 @@ type Room struct {
 	Area    string   `yaml:"area,omitempty"`  // HA area, documentation
 	Image   string   `yaml:"image,omitempty"` // photo of the room, relative to media_dir (e.g. rooms/salon.jpg)
 	Devices []Device `yaml:"devices"`
+	Scenes  []Scene  `yaml:"scenes,omitempty"`
 }
 
 // Device maps one interface device to the HA entities it aggregates.
@@ -357,6 +374,22 @@ func (c *Config) Validate() error {
 		if r.Name == "" {
 			r.Name = strings.ToUpper(r.ID[:1]) + r.ID[1:]
 		}
+		for si := range r.Scenes {
+			sc := &r.Scenes[si]
+			if sc.ID == "" || strings.ContainsAny(sc.ID, " ./") || seen["scene:"+r.ID+"."+sc.ID] {
+				return fmt.Errorf("pièce %q : scène %q : id manquant, invalide ou en double", r.ID, sc.ID)
+			}
+			seen["scene:"+r.ID+"."+sc.ID] = true
+			if sc.Kind != "jellyfin" {
+				return fmt.Errorf("pièce %q : scène %q : kind %q inconnu (jellyfin)", r.ID, sc.ID, sc.Kind)
+			}
+			if sc.Name == "" {
+				sc.Name = "Lancer Jellyfin"
+			}
+			if sc.Icon == "" {
+				sc.Icon = "rocket"
+			}
+		}
 		if r.Icon == "" {
 			r.Icon = "home"
 		}
@@ -431,6 +464,9 @@ func (c *Config) Validate() error {
 		if !found {
 			return fmt.Errorf("globals.heating.night_rooms : pièce %q inconnue", id)
 		}
+	}
+	if u := c.Sentinel.URL; u != "" && !strings.HasPrefix(u, "https://") {
+		return fmt.Errorf("sentinel.url : %q doit être en https (le jeton accompagne chaque appel)", u)
 	}
 	if c.Globals.Cameras.RecordMode == "" {
 		c.Globals.Cameras.RecordMode = "always"

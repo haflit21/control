@@ -79,6 +79,9 @@ type Server struct {
 	Music Music
 	// Face: the homelab's face recognition service (nil = nobody is recognised).
 	Face       face.Recognizer
+	// Transcode: Sentinel's switch of Jellyfin's conversions, behind the
+	// « Lancer Jellyfin » scene (scenes.go); nil = not configured.
+	Transcode  Transcoder
 	agendaKick chan struct{}
 	// lastRadio: media_player entity → id of the radio last started (resume when idle)
 	lastRadio sync.Map
@@ -294,6 +297,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/cameras/{id}/stream", s.auth(s.cameraStream))
 	mux.HandleFunc("GET /media/{path...}", s.auth(s.media))
 	mux.HandleFunc("POST /api/devices/{id}/actions", s.auth(s.mutating(s.deviceAction)))
+	mux.HandleFunc("GET /api/rooms/{id}/scenes", s.auth(s.roomScenes))
+	mux.HandleFunc("POST /api/rooms/{id}/scenes/{scene}", s.auth(s.mutating(s.roomScene)))
 	mux.HandleFunc("POST /api/home/heating", s.auth(s.mutating(s.houseHeating)))
 	mux.HandleFunc("POST /api/home/lights/off", s.auth(s.mutating(s.lightsOff)))
 	mux.HandleFunc("POST /api/security/alarm", s.auth(s.mutating(s.alarm)))

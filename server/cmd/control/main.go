@@ -38,12 +38,13 @@ import (
 	"ahomelab.io/control/internal/demo"
 	"ahomelab.io/control/internal/face"
 	"ahomelab.io/control/internal/favorites"
-	"ahomelab.io/control/internal/household"
 	"ahomelab.io/control/internal/ha"
+	"ahomelab.io/control/internal/household"
 	"ahomelab.io/control/internal/journal"
 	"ahomelab.io/control/internal/portal"
 	"ahomelab.io/control/internal/push"
 	"ahomelab.io/control/internal/secrets"
+	"ahomelab.io/control/internal/sentinel"
 	"ahomelab.io/control/internal/server"
 	"ahomelab.io/control/internal/voice"
 )
@@ -174,6 +175,9 @@ func serve(cfg *config.Config, cfgPath string) {
 	srv.Music = musicFrom(cfg, demoMode, src)
 	if fc := faceFrom(cfg); fc != nil {
 		srv.Face = fc
+	}
+	if tc := transcoderFrom(cfg); tc != nil {
+		srv.Transcode = tc
 	}
 	// foyer : people.json dans state_dir dès qu'on ajoute ou retire quelqu'un depuis l'app
 	// (control.yaml people: n'est que la liste de départ) ; en démo, en mémoire
@@ -448,6 +452,20 @@ func faceFrom(cfg *config.Config) *face.Client {
 	}
 	log.Printf("visages : reconnaissance par %s", cfg.Face.URL)
 	return &face.Client{URL: cfg.Face.URL, Token: os.Getenv("FACE_API_KEY")}
+}
+
+// transcoderFrom builds the client of Sentinel's conversions switch, behind
+// the « Lancer Jellyfin » scene. Nil when it is not configured.
+func transcoderFrom(cfg *config.Config) server.Transcoder {
+	if cfg.Sentinel.URL == "" {
+		return nil
+	}
+	if os.Getenv("SENTINEL_TOKEN") == "" {
+		log.Printf("scènes : « Lancer Jellyfin » désactivé, SENTINEL_TOKEN absent des secrets")
+		return nil
+	}
+	log.Printf("scènes : conversions de Jellyfin par %s", cfg.Sentinel.URL)
+	return &sentinel.Client{URL: cfg.Sentinel.URL, Token: os.Getenv("SENTINEL_TOKEN"), HTTP: &http.Client{Timeout: 6 * time.Second}}
 }
 
 // checkFace says whether recognition can work (never prints the token).

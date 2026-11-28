@@ -103,6 +103,14 @@ rooms:
           camera: camera.g3_flex_high_2
           motion: binary_sensor.g3_flex_motion_2
           privacy: switch.g3_flex_privacy_mode_2
+    # Scènes de la pièce : des boutons qui lancent plus qu'un appareil. Une seule sorte
+    # aujourd'hui, jellyfin : demande à Sentinel de passer les conversions vidéo de Jellyfin
+    # sur la carte graphique du PC fixe (il le réveille s'il dort) ; éteindre revient au NAS.
+    # À étendre plus tard en vraie scène (lumières, app Jellyfin sur la télé).
+    scenes:
+      - id: jellyfin
+        kind: jellyfin
+        name: Lancer Jellyfin
 
   - id: cuisine
     name: Cuisine
@@ -347,6 +355,12 @@ people:
 # photo prise au réveil de l'écran de veille, jamais stockée. Personnalise l'accueil, n'autorise rien.
 face:
   url: http://face.home.arpa
+
+# Sentinel (dépôt ahomelab/sentinel), interrogé par les scènes jellyfin : client « control »,
+# jeton SENTINEL_TOKEN dans les secrets (= SENTINEL_CONTROL_TOKEN des secrets de sentinel).
+# En https : le jeton accompagne chaque appel.
+sentinel:
+  url: https://sentinel.ahomelab.io
 
 # Agenda familial, tenu par l'app (state/agenda/events.json). Le premier calendrier est celui par défaut.
 agenda:

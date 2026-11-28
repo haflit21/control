@@ -8,6 +8,7 @@ import { snapshotURL, streamURL, useTick } from '../lib/api';
 import { MediaCard } from './MediaCard';
 import { useActions, usePending } from '../lib/actions';
 import { useConfirm } from '../lib/confirm';
+import { useScenes, useSceneSwitch, type Scene } from '../lib/scenes';
 
 export function RoomPage({ home, now, stale }: { home: Home; now: Date; stale: boolean }) {
   const { id } = useParams();
@@ -67,6 +68,7 @@ export function RoomPage({ home, now, stale }: { home: Home; now: Date; stale: b
       )}
       </div>
       <div className="room-side">
+      <RoomScenes room={room.id} />
       {medias.length > 0 && (
         <Section title="Médias">
           <div className="stack">
@@ -125,6 +127,37 @@ export function RoomPage({ home, now, stale }: { home: Home; now: Date; stale: b
         </Popover>
       )}
     </div>
+  );
+}
+
+/**
+ * Scenes of the room (« Lancer Jellyfin »): one row each, with a switch. On
+ * asks Sentinel to convert Jellyfin's video on the PC, waking it when it
+ * sleeps; the row says where things stand. Nothing is shown for a room
+ * without scenes.
+ */
+function RoomScenes({ room }: { room: string }) {
+  const q = useScenes(room);
+  const sw = useSceneSwitch(room);
+  const scenes = q.data?.scenes ?? [];
+  if (scenes.length === 0) return null;
+  const pict = (s: Scene) => (s.state === 'on' ? 'on' : s.state === 'unknown' ? 'unknown' : 'off');
+  return (
+    <Section title="Scènes">
+      <Card tight>
+        <div className="list">
+          {scenes.map((s) => {
+            const busy = s.state === 'starting' || (sw.isPending && sw.variables?.scene.id === s.id);
+            return (
+              <Row key={s.id} pict={<Pict icon={s.icon} size="s" state={pict(s)} />} name={s.name} sub={s.note}
+                right={<Toggle on={s.state === 'on' || s.state === 'starting'} pending={busy} disabled={s.state === 'unknown' || sw.isPending}
+                  label={s.state === 'on' ? `${s.name} : en service` : s.state === 'starting' ? `${s.name} : annuler le démarrage` : s.name}
+                  onChange={(on) => sw.mutate({ scene: s, on })} />} />
+            );
+          })}
+        </div>
+      </Card>
+    </Section>
   );
 }
 
