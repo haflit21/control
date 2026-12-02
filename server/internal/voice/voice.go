@@ -193,13 +193,64 @@ func Normalize(d Draft, c Context, known []string) Draft {
 
 // decodeDraft reads a JSON object out of a model's text answer (tolerates ```json fences and prose around it).
 func decodeDraft(s string) (Draft, error) {
-	i, j := strings.Index(s, "{"), strings.LastIndex(s, "}")
-	if i < 0 || j <= i {
-		return Draft{}, errors.New("réponse sans objet JSON")
+	raw, err := jsonObject(s)
+	if err != nil {
+		return Draft{}, err
 	}
 	var d Draft
-	if err := json.Unmarshal([]byte(s[i:j+1]), &d); err != nil {
+	if err := json.Unmarshal(raw, &d); err != nil {
 		return Draft{}, fmt.Errorf("réponse illisible : %w", err)
+	}
+	return d, nil
+}
+
+// jsonObject takes the JSON object out of a text answer (a model may wrap it
+// in prose or a code fence).
+func jsonObject(s string) (json.RawMessage, error) {
+	i, j := strings.Index(s, "{"), strings.LastIndex(s, "}")
+	if i < 0 || j <= i {
+		return nil, errors.New("réponse sans objet JSON")
+	}
+	raw := json.RawMessage(s[i : j+1])
+	if !json.Valid(raw) {
+		return nil, errors.New("réponse illisible : JSON invalide")
+	}
+	return raw, nil
+}
+
+// Task is one structured question to a model: a system prompt, the user's
+// text, and the JSON schema the answer must follow.
+type Task struct {
+	Name        string // tool name for Anthropic ("evenement", "courses")
+	Description string
+	System      string
+	Input       string
+	Schema      map[string]any
+	MaxTokens   int // default 400
+}
+
+func (t Task) maxTokens() int {
+	if t.MaxTokens > 0 {
+		return t.MaxTokens
+	}
+	return 400
+}
+
+// Asker answers a Task with the JSON object of its schema. Every provider
+// (Gateway, Anthropic, OpenAIChat) is one; Understand is built on it.
+type Asker interface {
+	Ask(ctx context.Context, t Task) (json.RawMessage, error)
+}
+
+// understand is Understand for any Asker: the agenda's prompt and schema.
+func understand(ctx context.Context, a Asker, text string, c Context) (Draft, error) {
+	raw, err := a.Ask(ctx, Task{Name: "evenement", Description: "L'événement compris dans la phrase.", System: SystemPrompt(c), Input: text, Schema: Schema})
+	if err != nil {
+		return Draft{}, err
+	}
+	var d Draft
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return Draft{}, fmt.Errorf("événement illisible : %w", err)
 	}
 	return d, nil
 }

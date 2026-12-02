@@ -39,6 +39,7 @@ import (
 	"ahomelab.io/control/internal/model"
 	"ahomelab.io/control/internal/portal"
 	"ahomelab.io/control/internal/push"
+	"ahomelab.io/control/internal/shopping"
 	"ahomelab.io/control/internal/voice"
 )
 
@@ -75,10 +76,19 @@ type Server struct {
 	// Transcriber / Understander: voice and typed quick entry (nil = not offered).
 	Transcriber  voice.Transcriber
 	Understander voice.Understander
+	// Shopping: the household's shopping list (nil disables it).
+	Shopping *shopping.Store
+	// Asker: the model behind the list's quick entry and automatic aisles
+	// (the agenda's provider; nil = typed and spoken sentences not offered).
+	Asker voice.Asker
+	// ClassifyDelay: how long to gather additions before asking their aisles.
+	ClassifyDelay time.Duration
+	classifyKick  chan struct{}
+	sorting       atomic.Value // string: "" | "pending" | "failed" (home.shopping.sorting)
 	// Music: track search and playback (nil = the Musique tab is not offered).
 	Music Music
 	// Face: the homelab's face recognition service (nil = nobody is recognised).
-	Face       face.Recognizer
+	Face face.Recognizer
 	// Transcode: Sentinel's switch of Jellyfin's conversions, behind the
 	// « Lancer Jellyfin » scene (scenes.go); nil = not configured.
 	Transcode  Transcoder
@@ -102,7 +112,7 @@ type Server struct {
 }
 
 func New(cfg *config.Config, src ha.Source, token string, demo bool) *Server {
-	s := &Server{Cfg: cfg, Src: src, Token: token, Demo: demo, Loc: time.Local, Debounce: 150 * time.Millisecond, clients: map[chan model.Event]struct{}{}}
+	s := &Server{Cfg: cfg, Src: src, Token: token, Demo: demo, Loc: time.Local, Debounce: 150 * time.Millisecond, ClassifyDelay: time.Second, classifyKick: make(chan struct{}, 1), clients: map[chan model.Event]struct{}{}}
 	s.People, _ = household.Open("", seedPeople(cfg))
 	if sub, err := fs.Sub(uiFS, "ui/dist"); err == nil {
 		s.ui = sub
@@ -117,6 +127,7 @@ func (s *Server) Run(ctx context.Context) {
 	defer cancel()
 	go s.pollAir(ctx)
 	go s.runAgenda(ctx)
+	go s.runClassify(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -217,6 +228,7 @@ func (s *Server) rebuild(emit func([]model.Event)) {
 	home := build.Build(in)
 	home.People, home.Face = s.members(), s.Face != nil
 	s.mu.Lock()
+	home.Shopping = s.shoppingModel() // under the lock: see ShoppingChanged
 	prev := s.devices
 	prevHome := s.home
 	s.home = home
@@ -315,6 +327,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/agenda/events/{id}", s.auth(s.mutating(s.agendaDelete)))
 	mux.HandleFunc("POST /api/agenda/parse", s.auth(s.mutating(s.agendaParse)))
 	mux.HandleFunc("POST /api/agenda/voice", s.auth(s.mutating(s.agendaVoice)))
+	mux.HandleFunc("POST /api/shopping/items", s.auth(s.mutating(s.shopAdd)))
+	mux.HandleFunc("PATCH /api/shopping/items/{id}", s.auth(s.mutating(s.shopUpdate)))
+	mux.HandleFunc("DELETE /api/shopping/items/{id}", s.auth(s.mutating(s.shopDelete)))
+	mux.HandleFunc("POST /api/shopping/clear-done", s.auth(s.mutating(s.shopClearDone)))
+	mux.HandleFunc("POST /api/shopping/apply", s.auth(s.mutating(s.shopApply)))
+	mux.HandleFunc("POST /api/shopping/parse", s.auth(s.mutating(s.shopParse)))
+	mux.HandleFunc("POST /api/shopping/voice", s.auth(s.mutating(s.shopVoice)))
 	mux.HandleFunc("GET /api/push/key", s.auth(s.pushKey))
 	mux.HandleFunc("POST /api/push/subscribe", s.auth(s.mutating(s.pushSubscribe)))
 	mux.HandleFunc("POST /api/push/unsubscribe", s.auth(s.mutating(s.pushUnsubscribe)))

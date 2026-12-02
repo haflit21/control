@@ -225,6 +225,35 @@ export interface Agenda {
   /** quick entry: typed sentence (text) and voice (audio) */
   input: { text: boolean; audio: boolean };
 }
+/** The household's shopping list (home.shopping). */
+export interface Shopping {
+  /** to buy first (oldest first), then bought (last first) */
+  items: ShopItem[];
+  /** in shop order; an item's aisle "" (absent) = not classified yet */
+  aisles: Aisle[];
+  /** quick entry: typed sentence (text) and voice (audio) */
+  input: { text: boolean; audio: boolean };
+  /** automatic aisles of the items « à ranger »: pending, or failed (to choose by hand) */
+  sorting?: 'pending' | 'failed';
+}
+export interface ShopItem {
+  id: string;
+  name: string;
+  qty?: string;
+  aisle?: string;
+  done: boolean;
+  addedBy?: string;
+  createdAt: string;
+  doneAt?: string;
+}
+export interface Aisle { id: string; name: string }
+/** What a sentence asks of the list, shown for review before anything changes. */
+export interface ShopPlan {
+  add: Array<{ name: string; qty?: string; aisle?: string }>;
+  remove: string[];
+  transcript?: string;
+}
+export interface ShopResult { added: ShopItem[]; merged: ShopItem[]; removed: ShopItem[]; missing: string[] }
 /** `owner`: the member whose personal calendar this is; absent for a shared calendar. */
 export interface Calendar { id: string; name: string; color?: string; owner?: string }
 /** One person of the household (added from Réglages; control.yaml people: is the starting list), with a personal calendar of the same id. */
@@ -261,6 +290,7 @@ export interface Home {
   weather?: Weather;
   air?: Air;
   agenda?: Agenda;
+  shopping?: Shopping;
   media?: Media;
   presence: Person[];
   /** the household (personal calendars, face recognition) */

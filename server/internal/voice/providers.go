@@ -100,7 +100,7 @@ func extFor(ct string) string {
 	return ".webm"
 }
 
-// ---------- text → draft : Anthropic ----------
+// ---------- text → structured answer : Anthropic ----------
 
 // Anthropic uses the Messages API with a forced tool call, so the answer is
 // always the JSON of the schema.
@@ -112,8 +112,12 @@ type Anthropic struct {
 }
 
 func (a *Anthropic) Understand(ctx context.Context, text string, c Context) (Draft, error) {
+	return understand(ctx, a, text, c)
+}
+
+func (a *Anthropic) Ask(ctx context.Context, t Task) (json.RawMessage, error) {
 	if a.APIKey == "" {
-		return Draft{}, errors.New("ANTHROPIC_API_KEY manquante dans .env")
+		return nil, errors.New("ANTHROPIC_API_KEY manquante dans .env")
 	}
 	base := strings.TrimRight(a.URL, "/")
 	if base == "" {
@@ -121,28 +125,28 @@ func (a *Anthropic) Understand(ctx context.Context, text string, c Context) (Dra
 	}
 	reqBody := map[string]any{
 		"model":       a.Model,
-		"max_tokens":  400,
+		"max_tokens":  t.maxTokens(),
 		"temperature": 0,
-		"system":      SystemPrompt(c),
+		"system":      t.System,
 		"tools": []map[string]any{{
-			"name":         "evenement",
-			"description":  "L'événement compris dans la phrase.",
-			"input_schema": Schema,
+			"name":         t.Name,
+			"description":  t.Description,
+			"input_schema": t.Schema,
 		}},
-		"tool_choice": map[string]any{"type": "tool", "name": "evenement"},
-		"messages":    []map[string]any{{"role": "user", "content": text}},
+		"tool_choice": map[string]any{"type": "tool", "name": t.Name},
+		"messages":    []map[string]any{{"role": "user", "content": t.Input}},
 	}
 	b, _ := json.Marshal(reqBody)
 	req, err := http.NewRequestWithContext(ctx, "POST", base+"/v1/messages", bytes.NewReader(b))
 	if err != nil {
-		return Draft{}, err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-api-key", a.APIKey)
 	req.Header.Set("anthropic-version", "2023-06-01")
 	resp, err := client(a.HTTP).Do(req)
 	if err != nil {
-		return Draft{}, fmt.Errorf("Claude : %w", err)
+		return nil, fmt.Errorf("Claude : %w", err)
 	}
 	defer resp.Body.Close()
 	rb, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -153,9 +157,9 @@ func (a *Anthropic) Understand(ctx context.Context, text string, c Context) (Dra
 			} `json:"error"`
 		}
 		if json.Unmarshal(rb, &e) == nil && e.Error.Message != "" {
-			return Draft{}, fmt.Errorf("Claude : HTTP %d : %s", resp.StatusCode, e.Error.Message)
+			return nil, fmt.Errorf("Claude : HTTP %d : %s", resp.StatusCode, e.Error.Message)
 		}
-		return Draft{}, fmt.Errorf("Claude : HTTP %d %s", resp.StatusCode, clip(rb))
+		return nil, fmt.Errorf("Claude : HTTP %d %s", resp.StatusCode, clip(rb))
 	}
 	var out struct {
 		Content []struct {
@@ -166,26 +170,22 @@ func (a *Anthropic) Understand(ctx context.Context, text string, c Context) (Dra
 		} `json:"content"`
 	}
 	if err := json.Unmarshal(rb, &out); err != nil {
-		return Draft{}, fmt.Errorf("Claude : réponse illisible : %w", err)
+		return nil, fmt.Errorf("Claude : réponse illisible : %w", err)
 	}
 	for _, c := range out.Content {
-		if c.Type == "tool_use" && c.Name == "evenement" {
-			var d Draft
-			if err := json.Unmarshal(c.Input, &d); err != nil {
-				return Draft{}, fmt.Errorf("Claude : événement illisible : %w", err)
-			}
-			return d, nil
+		if c.Type == "tool_use" && c.Name == t.Name {
+			return c.Input, nil
 		}
 	}
 	for _, c := range out.Content { // should not happen with tool_choice, but be lenient
 		if c.Type == "text" {
-			return decodeDraft(c.Text)
+			return jsonObject(c.Text)
 		}
 	}
-	return Draft{}, errors.New("Claude : pas d'événement dans la réponse")
+	return nil, errors.New("Claude : pas de réponse structurée")
 }
 
-// ---------- text → draft : OpenAI-compatible (local model) ----------
+// ---------- text → structured answer : OpenAI-compatible (local model) ----------
 
 // OpenAIChat speaks /v1/chat/completions: Ollama (http://host:11434/v1),
 // llama.cpp server, vLLM, LM Studio… — the way to a local model.
@@ -197,22 +197,26 @@ type OpenAIChat struct {
 }
 
 func (o *OpenAIChat) Understand(ctx context.Context, text string, c Context) (Draft, error) {
-	schema, _ := json.Marshal(Schema)
-	sys := SystemPrompt(c) + "\nRéponds uniquement par un objet JSON conforme à ce schéma, sans texte autour :\n" + string(schema)
+	return understand(ctx, o, text, c)
+}
+
+func (o *OpenAIChat) Ask(ctx context.Context, t Task) (json.RawMessage, error) {
+	schema, _ := json.Marshal(t.Schema)
+	sys := t.System + "\nRéponds uniquement par un objet JSON conforme à ce schéma, sans texte autour :\n" + string(schema)
 	reqBody := map[string]any{
 		"model":           o.Model,
 		"temperature":     0,
-		"max_tokens":      400,
+		"max_tokens":      t.maxTokens(),
 		"response_format": map[string]any{"type": "json_object"},
 		"messages": []map[string]any{
 			{"role": "system", "content": sys},
-			{"role": "user", "content": text},
+			{"role": "user", "content": t.Input},
 		},
 	}
 	b, _ := json.Marshal(reqBody)
 	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(o.URL, "/")+"/chat/completions", bytes.NewReader(b))
 	if err != nil {
-		return Draft{}, err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if o.APIKey != "" {
@@ -220,12 +224,12 @@ func (o *OpenAIChat) Understand(ctx context.Context, text string, c Context) (Dr
 	}
 	resp, err := client(o.HTTP).Do(req)
 	if err != nil {
-		return Draft{}, fmt.Errorf("modèle : %w", err)
+		return nil, fmt.Errorf("modèle : %w", err)
 	}
 	defer resp.Body.Close()
 	rb, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode != 200 {
-		return Draft{}, fmt.Errorf("modèle : HTTP %d %s", resp.StatusCode, clip(rb))
+		return nil, fmt.Errorf("modèle : HTTP %d %s", resp.StatusCode, clip(rb))
 	}
 	var out struct {
 		Choices []struct {
@@ -235,9 +239,9 @@ func (o *OpenAIChat) Understand(ctx context.Context, text string, c Context) (Dr
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(rb, &out); err != nil || len(out.Choices) == 0 {
-		return Draft{}, fmt.Errorf("modèle : réponse illisible %s", clip(rb))
+		return nil, fmt.Errorf("modèle : réponse illisible %s", clip(rb))
 	}
-	return decodeDraft(out.Choices[0].Message.Content)
+	return jsonObject(out.Choices[0].Message.Content)
 }
 
 func client(c *http.Client) *http.Client {
@@ -247,13 +251,12 @@ func client(c *http.Client) *http.Client {
 	return &http.Client{Timeout: 60 * time.Second}
 }
 
-// ---------- text → draft : claude-gateway ----------
+// ---------- text → structured answer : claude-gateway ----------
 
 // Gateway calls claude-gateway, the homelab's Claude service (the owner's
 // subscription, no API key): POST /v1/run with a profile (calendar: Haiku,
-// little reasoning), the shared system prompt and the schema; the answer
-// is the structured JSON of the schema. The gateway, not this app, chooses
-// the model.
+// little reasoning), the system prompt and the schema; the answer is the
+// structured JSON of the schema. The gateway, not this app, chooses the model.
 type Gateway struct {
 	URL     string // http://claude.home.arpa
 	Token   string // CLAUDE_GATEWAY_TOKEN: control's client token at the gateway
@@ -262,23 +265,27 @@ type Gateway struct {
 }
 
 func (g *Gateway) Understand(ctx context.Context, text string, c Context) (Draft, error) {
+	return understand(ctx, g, text, c)
+}
+
+func (g *Gateway) Ask(ctx context.Context, t Task) (json.RawMessage, error) {
 	if g.Token == "" {
-		return Draft{}, errors.New("CLAUDE_GATEWAY_TOKEN manquant")
+		return nil, errors.New("CLAUDE_GATEWAY_TOKEN manquant")
 	}
 	profile := g.Profile
 	if profile == "" {
 		profile = "calendar"
 	}
-	b, _ := json.Marshal(map[string]any{"profile": profile, "system": SystemPrompt(c), "input": text, "schema": Schema})
+	b, _ := json.Marshal(map[string]any{"profile": profile, "system": t.System, "input": t.Input, "schema": t.Schema})
 	req, err := http.NewRequestWithContext(ctx, "POST", strings.TrimRight(g.URL, "/")+"/v1/run", bytes.NewReader(b))
 	if err != nil {
-		return Draft{}, err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+g.Token)
 	resp, err := client(g.HTTP).Do(req)
 	if err != nil {
-		return Draft{}, fmt.Errorf("Claude (gateway) : %w", err)
+		return nil, fmt.Errorf("Claude (gateway) : %w", err)
 	}
 	defer resp.Body.Close()
 	rb, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -290,16 +297,12 @@ func (g *Gateway) Understand(ctx context.Context, text string, c Context) (Draft
 	_ = json.Unmarshal(rb, &out)
 	if resp.StatusCode != 200 {
 		if out.Error != "" {
-			return Draft{}, fmt.Errorf("Claude (gateway) : HTTP %d : %s", resp.StatusCode, out.Error)
+			return nil, fmt.Errorf("Claude (gateway) : HTTP %d : %s", resp.StatusCode, out.Error)
 		}
-		return Draft{}, fmt.Errorf("Claude (gateway) : HTTP %d %s", resp.StatusCode, clip(rb))
+		return nil, fmt.Errorf("Claude (gateway) : HTTP %d %s", resp.StatusCode, clip(rb))
 	}
 	if len(out.Structured) > 0 && string(out.Structured) != "null" {
-		var d Draft
-		if err := json.Unmarshal(out.Structured, &d); err != nil {
-			return Draft{}, fmt.Errorf("Claude (gateway) : événement illisible : %w", err)
-		}
-		return d, nil
+		return out.Structured, nil
 	}
-	return decodeDraft(out.Result)
+	return jsonObject(out.Result)
 }

@@ -18,12 +18,14 @@ import { PeopleSheet } from './pages/PeopleSheet';
 import { SecurityPage } from './pages/Security';
 import { WeatherPage } from './pages/Weather';
 import { MediaPage } from './pages/Media';
+import { ShoppingPage } from './pages/Shopping';
 
 const NAV = [
   { id: 'home', label: 'Accueil', icon: 'home', to: '/' },
   { id: 'rooms', label: 'Pièces', icon: 'rooms', to: '/pieces' },
   { id: 'security', label: 'Sécurité', icon: 'shield', to: '/securite' },
   { id: 'agenda', label: 'Agenda', icon: 'calendar', to: '/agenda' },
+  { id: 'shopping', label: 'Courses', icon: 'cart', to: '/courses' },
   { id: 'media', label: 'Médias', icon: 'music', to: '/medias' },
 ];
 const SLEEP = { id: 'sleep', label: 'Veille', icon: 'power', to: '/veille' };
@@ -50,8 +52,9 @@ export function App() {
     document.addEventListener('click', onClick);
     return () => document.removeEventListener('click', onClick);
   }, [navigate]);
-  const active = loc.pathname.startsWith('/pieces') ? 'rooms' : loc.pathname.startsWith('/securite') ? 'security' : loc.pathname.startsWith('/meteo') ? 'weather' : loc.pathname.startsWith('/agenda') ? 'agenda' : loc.pathname.startsWith('/medias') ? 'media' : 'home';
+  const active = loc.pathname.startsWith('/pieces') ? 'rooms' : loc.pathname.startsWith('/securite') ? 'security' : loc.pathname.startsWith('/meteo') ? 'weather' : loc.pathname.startsWith('/agenda') ? 'agenda' : loc.pathname.startsWith('/courses') ? 'shopping' : loc.pathname.startsWith('/medias') ? 'media' : 'home';
   const stale = isStale(home.data, link, now);
+  const toBuy = home.data?.shopping?.items.filter((it) => !it.done).length ?? 0;
   const wall = loc.pathname.startsWith('/mur');
   const sleep = loc.pathname.startsWith('/veille');
 
@@ -85,7 +88,7 @@ export function App() {
         <div className="dash">
           <aside className="rail">
             <nav aria-label="Navigation">
-              {NAV.map((n) => <Link key={n.id} to={n.to} className={active === n.id ? 'is-active' : undefined} aria-label={n.label}><Icon name={n.icon} size="l" />{n.id === 'rooms' && home.data && home.data.globals.lightsOn > 0 && <span className="pict-n">{home.data.globals.lightsOn}</span>}</Link>)}
+              {NAV.map((n) => <Link key={n.id} to={n.to} className={active === n.id ? 'is-active' : undefined} aria-label={n.label}><Icon name={n.icon} size="l" />{n.id === 'rooms' && home.data && home.data.globals.lightsOn > 0 && <span className="pict-n">{home.data.globals.lightsOn}</span>}{n.id === 'shopping' && toBuy > 0 && <span className="pict-n">{toBuy}</span>}</Link>)}
               <Link to="/meteo" className={active === 'weather' ? 'is-active' : undefined} aria-label="Météo"><Icon name="cloud" size="l" /></Link>
             </nav>
             <div className="rail-bot">
@@ -109,6 +112,7 @@ export function App() {
                 <Route path="/securite" element={<SecurityPage home={home.data} now={now} stale={stale} />} />
                 <Route path="/meteo" element={<WeatherPage home={home.data} now={now} />} />
                 <Route path="/agenda" element={<AgendaPage home={home.data} now={now} />} />
+                <Route path="/courses" element={<ShoppingPage home={home.data} />} />
                 <Route path="/medias" element={<MediaPage home={home.data} />} />
                 <Route path="/mur" element={<WallPage home={home.data} now={now} stale={stale} />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

@@ -46,6 +46,7 @@ import (
 	"ahomelab.io/control/internal/secrets"
 	"ahomelab.io/control/internal/sentinel"
 	"ahomelab.io/control/internal/server"
+	"ahomelab.io/control/internal/shopping"
 	"ahomelab.io/control/internal/voice"
 )
 
@@ -175,6 +176,30 @@ func serve(cfg *config.Config, cfgPath string) {
 		srv.Agenda.OnChange = srv.AgendaChanged
 	}
 	srv.Transcriber, srv.Understander = voiceFrom(cfg)
+	// la liste de courses se sert du même modèle que l'agenda (phrases, rayons)
+	if a, ok := srv.Understander.(voice.Asker); ok {
+		srv.Asker = a
+	}
+	// courses : items.json et aisles.json dans state_dir ; en démo, en mémoire,
+	// avec un modèle et une transcription simulés s'il n'y en a pas
+	if demoMode {
+		st, _ := shopping.Open("")
+		demo.SeedShopping(st)
+		srv.Shopping = st
+		if srv.Asker == nil { // pas de modèle : phrases et voix simulées (le service stt n'est pas joint)
+			srv.Asker, srv.Transcriber = demo.Asker{}, demo.Transcriber{}
+		}
+	} else if st, err := shopping.Open(filepath.Join(stateDir, "shopping")); err != nil {
+		log.Printf("courses : désactivées (%v)", err)
+	} else {
+		srv.Shopping = st
+		log.Printf("courses : %d article(s) à acheter", st.Todo())
+	}
+	if srv.Shopping != nil {
+		srv.Shopping.OnChange = srv.ShoppingChanged
+		srv.ShoppingChanged()
+		srv.KickClassify() // articles restés « à classer » au dernier arrêt
+	}
 	srv.Music = musicFrom(cfg, demoMode, src)
 	if fc := faceFrom(cfg); fc != nil {
 		srv.Face = fc

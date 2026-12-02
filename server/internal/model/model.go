@@ -242,6 +242,39 @@ type Agenda struct {
 	Input AgendaInput `json:"input"`
 }
 
+// Shopping is the household's shopping list (nil when the store is off).
+type Shopping struct {
+	Items  []ShopItem    `json:"items"`  // to buy first (oldest first), then bought (last first)
+	Aisles []Aisle       `json:"aisles"` // in shop order; an item's aisle "" = not classified yet
+	Input  ShoppingInput `json:"input"`
+	// automatic aisles: "" (nothing waiting), "pending", "failed" (items
+	// « à ranger » the model could not place: to choose by hand)
+	Sorting string `json:"sorting,omitempty"`
+}
+
+type ShopItem struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Qty       string     `json:"qty,omitempty"`
+	Aisle     string     `json:"aisle,omitempty"`
+	Done      bool       `json:"done"`
+	AddedBy   string     `json:"addedBy,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
+	DoneAt    *time.Time `json:"doneAt,omitempty"`
+}
+
+type Aisle struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// ShoppingInput: what quick entry offers (a sentence typed or spoken, and
+// the automatic aisles), all through the same model as the agenda.
+type ShoppingInput struct {
+	Text  bool `json:"text"`
+	Audio bool `json:"audio"`
+}
+
 type AgendaInput struct {
 	Text  bool `json:"text"`
 	Audio bool `json:"audio"`
@@ -281,6 +314,7 @@ type Home struct {
 	Weather   *Weather  `json:"weather,omitempty"`
 	Air       *Air      `json:"air,omitempty"`
 	Agenda    *Agenda   `json:"agenda,omitempty"`
+	Shopping  *Shopping `json:"shopping,omitempty"`
 	Media     *Media    `json:"media,omitempty"`
 	Presence  []Person  `json:"presence"`
 	People    []Member  `json:"people"` // the household (personal calendars, face recognition)

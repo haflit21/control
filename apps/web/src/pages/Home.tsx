@@ -135,6 +135,7 @@ export function HomePage({ home, now, stale }: { home: Home; now: Date; stale: b
 
         {confirmEl}
         <div className="dash-col dash-side">
+          {home.shopping && <ShopTile home={home} />}
           <Card tight>
             <CardHead small pict={<Pict icon="window" state={g.openingsOpen > 0 ? 'warn' : 'off'} />} title="Ouvrants" sub={g.openingsOpen === 0 ? 'Tout est fermé' : plural(g.openingsOpen, 'ouvert', 'ouverts')} />
             <div className="list">{opens.map(({ room, device: d }) => <Row key={d.id} href={`/pieces/${room.id}`} pict={<Pict icon={d.state.open ? 'window-open' : 'window'} size="s" state={!d.available ? 'unknown' : d.state.open ? 'warn' : 'off'} />} name={`${d.name} · ${room.name.toLowerCase()}`} sub={!d.available ? `Injoignable ${relative(d.updatedAt, now, 'depuis')}` : d.state.open && d.state.since ? `Ouverte ${relative(d.state.since, now, 'depuis')}` : 'Fermée'} right={d.available ? <Status small tone={d.state.open ? 'warn' : 'ok'}>{d.state.open ? 'Ouverte' : 'Fermée'}</Status> : <Status small tone="unknown">—</Status>} />)}</div>
@@ -142,6 +143,24 @@ export function HomePage({ home, now, stale }: { home: Home; now: Date; stale: b
         </div>
       </div>
     </div>
+  );
+}
+
+/** The list at a glance: how many to buy, the first ones. Opens Courses. */
+function ShopTile({ home }: { home: Home }) {
+  const todo = home.shopping!.items.filter((it) => !it.done);
+  const shown = todo.slice(0, 6);
+  return (
+    <Card tight className="dash-shop is-link" as="a" href="/courses">
+      <CardHead small pict={<Pict icon="cart" state={todo.length ? 'on' : 'off'} />} title="Courses"
+        sub={todo.length === 0 ? 'Rien à acheter' : plural(todo.length, 'article à acheter', 'articles à acheter')} right={<span className="sec-link">Liste</span>} />
+      {shown.length > 0 && (
+        <ul className="shop-glance">
+          {shown.map((it) => <li key={it.id}>{it.name}</li>)}
+          {todo.length > shown.length && <li className="-more">+{todo.length - shown.length}</li>}
+        </ul>
+      )}
+    </Card>
   );
 }
 
