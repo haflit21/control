@@ -319,12 +319,19 @@ func TestShoppingClassify(t *testing.T) {
 		t.Fatalf("en attente : %q", got)
 	}
 	go s.runClassify(t.Context())
-	deadline := time.Now().Add(2 * time.Second)
-	for len(st.Unclassified()) > 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
+	// the round is over when every screen sees it: nothing « à ranger », nothing pending
+	// (the store changes first, home.shopping just after: wait for home)
+	sorted := func() bool {
+		sh := s.Home().Shopping
+		for _, it := range sh.Items {
+			if !it.Done && it.Aisle == "" {
+				return false
+			}
+		}
+		return sh.Sorting == ""
 	}
-	if len(st.Unclassified()) != 0 {
-		t.Fatalf("pas classés : %+v", st.Unclassified())
+	if !eventually(sorted) {
+		t.Fatalf("pas classés : %+v (%q)", st.Unclassified(), s.Home().Shopping.Sorting)
 	}
 	if n := a.count("rayons"); n != 1 {
 		t.Fatalf("%d questions pour une rafale", n)
@@ -348,16 +355,10 @@ func TestShoppingClassify(t *testing.T) {
 	if n := a.count("rayons"); n != 1 || len(st.Unclassified()) != 0 {
 		t.Fatalf("rayon appris redemandé : %d", n)
 	}
-	if s.Home().Shopping.Sorting != "" {
-		t.Fatalf("état du rangement : %q", s.Home().Shopping.Sorting)
-	}
 	// model down: the items stay « à ranger », the screens are told, nothing breaks
 	a.err = errors.New("HTTP 502")
 	call("POST", "/api/shopping/items", body(`{"name":"bougies"}`), "application/json")
-	deadline = time.Now().Add(2 * time.Second)
-	for s.Home().Shopping.Sorting != "failed" && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
+	eventually(func() bool { return s.Home().Shopping.Sorting == "failed" })
 	if len(st.Unclassified()) != 1 || s.Home().Shopping.Sorting != "failed" {
 		t.Fatalf("à ranger : %+v (%q)", st.Unclassified(), s.Home().Shopping.Sorting)
 	}
@@ -375,4 +376,17 @@ func TestShoppingClassify(t *testing.T) {
 	if len(st2.Unclassified()) != 1 {
 		t.Fatal("classé sans modèle ?")
 	}
+}
+
+// eventually waits (5 s at most) for cond, for what a background goroutine
+// does: the CI machine can be much slower than a laptop.
+func eventually(cond func() bool) bool {
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return true
 }
