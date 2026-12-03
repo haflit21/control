@@ -307,13 +307,18 @@ func TestShoppingClassify(t *testing.T) {
 	s, st, call := shopServer(t)
 	a := &shopAsker{}
 	s.Asker = a
-	go s.runClassify(t.Context())
-	// several additions in a burst: one question for all
+	// several additions in a burst: one question for all. The loop starts
+	// after them (the kick waits in its channel), so the test does not
+	// depend on how fast the machine adds them.
 	for _, n := range []string{"yaourts", "farine", "sucre"} {
 		call("POST", "/api/shopping/items", body(`{"name":"`+n+`"}`), "application/json")
 	}
 	// an item with an aisle given is not asked about
 	call("POST", "/api/shopping/items", body(`{"name":"pain","aisle":"boulangerie"}`), "application/json")
+	if got := s.Home().Shopping.Sorting; got != "pending" {
+		t.Fatalf("en attente : %q", got)
+	}
+	go s.runClassify(t.Context())
 	deadline := time.Now().Add(2 * time.Second)
 	for len(st.Unclassified()) > 0 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
@@ -349,9 +354,6 @@ func TestShoppingClassify(t *testing.T) {
 	// model down: the items stay « à ranger », the screens are told, nothing breaks
 	a.err = errors.New("HTTP 502")
 	call("POST", "/api/shopping/items", body(`{"name":"bougies"}`), "application/json")
-	if got := s.Home().Shopping.Sorting; got != "pending" {
-		t.Fatalf("pendant : %q", got)
-	}
 	deadline = time.Now().Add(2 * time.Second)
 	for s.Home().Shopping.Sorting != "failed" && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
